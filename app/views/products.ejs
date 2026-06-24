@@ -1,0 +1,122 @@
+<%- include('partials/header') %>
+
+<div class="card">
+    <h2>🥑 Управление на продукти</h2>
+    
+    <div class="form-group">
+        <label>Намери или добави продукт (BG / EN)</label>
+        <div style="display: flex; gap: 8px;">
+            <input type="text" id="searchQuery" placeholder="напр. Банан, Извара, Яйце...">
+            <button onclick="searchProduct()" style="width: auto; padding: 0 20px; background: #3498db;">Търси</button>
+        </div>
+    </div>
+
+    <div id="searchResults" style="display: none; background: #f8f9fa; border: 1px dashed #cbd5e1; padding: 12px; border-radius: 6px; margin-bottom: 15px;">
+        <h4 style="margin: 0 0 10px 0; color: #2c3e50;">🔍 Открити резултати:</h4>
+        <div id="resultsList"></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>📋 Налични продукти в базата</h2>
+    <p style="font-size: 12px; color: #7f8c8d; margin-top: -8px;">Тези продукти се появяват в селектора на Калкулатора.</p>
+    
+    <div style="overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Име</th>
+                    <th>П (100г)</th>
+                    <th>В (100г)</th>
+                    <th>М (100г)</th>
+                    <th>Ккал</th>
+                    <th>Действие</th>
+                </tr>
+            </thead>
+            <tbody id="dbProductsBody">
+                </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    /* 1. Tursene prez Open Food Facts API */
+    async function searchProduct() {
+        const query = document.getElementById('searchQuery').value.trim();
+        if(!query) return alert('Въведи име на продукт!');
+
+        const resultsList = document.getElementById('resultsList');
+        const resultsBox = document.getElementById('searchResults');
+        resultsList.innerHTML = 'Зареждане...';
+        resultsBox.style.display = 'block';
+
+        try {
+            const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+            const data = await res.json();
+
+            resultsList.innerHTML = '';
+            if(data.length === 0) {
+                resultsList.innerHTML = '<p style="color: #e74c3c; margin:0;">Няма намерени продукти. Добави го ръчно.</p>';
+                return;
+            }
+
+            data.forEach(item => {
+                resultsList.innerHTML += `
+                    <div style="background: white; padding: 10px; margin-bottom: 8px; border-radius: 4px; border: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
+                        <div>
+                            <strong>${item.name}</strong><br>
+                            <span style="color:#7f8c8d;">П: ${item.protein}г | В: ${item.carbs}г | М: ${item.fat}г | ${item.calories} ккал</span>
+                        </div>
+                        <button onclick="saveToDB('${item.name}', ${item.protein}, ${item.carbs}, ${item.fat}, ${item.calories})" style="width:auto; padding: 6px 12px; font-size:12px; background:#2ecc71;">+</button>
+                    </div>
+                `;
+            });
+        } catch (err) {
+            resultsList.innerHTML = 'Грешка при търсенето.';
+        }
+    }
+
+    /* 2. Zapisvane v PostgreSQL */
+    async function saveToDB(name, p, c, f, kcal) {
+        await fetch('/add-ingredient', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, protein: p, carbs: c, fat: f, calories: kcal })
+        });
+        document.getElementById('searchResults').style.display = 'none';
+        document.getElementById('searchQuery').value = '';
+        loadDBProducts();
+    }
+
+    /* 3. Zarejdane na tablicata */
+    async function loadDBProducts() {
+        const res = await fetch('/api/ingredients');
+        const products = await res.json();
+        const tbody = document.getElementById('dbProductsBody');
+        tbody.innerHTML = '';
+
+        products.forEach(p => {
+            tbody.innerHTML += `
+                <tr>
+                    <td><strong>${p.name}</strong></td>
+                    <td>${p.protein_100g}г</td>
+                    <td>${p.carbs_100g}г</td>
+                    <td>${p.fat_100g}г</td>
+                    <td>${p.calories_100g}</td>
+                    <td>
+                        <button onclick="deleteProduct(${p.id})" style="background:#e74c3c; padding:4px 8px; font-size:11px; width:auto;">Изтрий</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    /* 4. Iztrivane */
+    async function deleteProduct(id) {
+        if(!confirm('Сигурен ли си, че искаш да изтриеш продукта?')) return;
+        await fetch(`/delete-ingredient/${id}`, { method: 'DELETE' });
+        loadDBProducts();
+    }
+
+    loadDBProducts();
+</script>

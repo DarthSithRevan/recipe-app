@@ -1,0 +1,141 @@
+<%- include('partials/header') %>
+
+<div class="card">
+    <h2>⚖️ Сглоби активен микс</h2>
+    
+    <div class="form-group">
+        <label for="ingredientSelect">Избери продукт</label>
+        <select id="ingredientSelect">
+            <option value="">-- Избери продукт --</option>
+            </select>
+    </div>
+
+    <div class="form-group">
+        <label for="weightInput">Грамаж за текущото ястие (г)</label>
+        <input type="number" id="weightInput" placeholder="напр. 150">
+    </div>
+
+    <button onclick="addToMix()" style="background: #2ecc71;">Добави към калкулатора</button>
+</div>
+
+<div class="card">
+    <h2>📊 Текущ състав на микса</h2>
+    <div style="overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Продукт</th>
+                    <th>Тегло</th>
+                    <th>П</th>
+                    <th>В</th>
+                    <th>М</th>
+                    <th>Ккал</th>
+                </tr>
+            </thead>
+            <tbody id="mixTableBody">
+                </tbody>
+        </table>
+    </div>
+
+    <div style="margin-top: 20px; background: #eef2f7; padding: 15px; border-radius: 8px;">
+        <h3 style="margin-top:0; font-size:16px;">📈 Общи стойности:</h3>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center;">
+            <div style="background:white; padding:8px; border-radius:4px;"><strong>Протеин:</strong> <span id="totalProtein">0</span>г</div>
+            <div style="background:white; padding:8px; border-radius:4px;"><strong>Въглех.:</strong> <span id="totalCarbs">0</span>г</div>
+            <div style="background:white; padding:8px; border-radius:4px;"><strong>Мазнини:</strong> <span id="totalFat">0</span>г</div>
+            <div style="background:white; padding:8px; border-radius:4px;"><strong>Калории:</strong> <span id="totalCalories">0</span> kcal</div>
+        </div>
+        <button onclick="clearMix()" style="background: #e74c3c; margin-top: 15px;">Изчисти калкулатора</button>
+    </div>
+</div>
+
+<script>
+    let currentMix = [];
+
+    // Зареждане на продуктите в падащото меню
+    async function loadIngredients() {
+        const res = await fetch('/api/ingredients');
+        const ingredients = await res.json();
+        const select = document.getElementById('ingredientSelect');
+        
+        // Пазим стария избор, ако има такъв
+        select.innerHTML = '<option value="">-- Избери продукт --</option>';
+        ingredients.forEach(item => {
+            select.innerHTML += `<option value="${item.id}" data-p="${item.protein_100g}" data-c="${item.carbs_100g}" data-f="${item.fat_100g}" data-kcal="${item.calories_100g}">${item.name}</option>`;
+        });
+    }
+
+    // Добавяне на продукт към текущия калкулатор
+    function addToMix() {
+        const select = document.getElementById('ingredientSelect');
+        const weightInput = document.getElementById('weightInput');
+        
+        const selectedOption = select.options[select.selectedIndex];
+        const weight = parseFloat(weightInput.value);
+
+        if (!selectedOption.value || !weight || weight <= 0) {
+            return alert('Моля, избери продукт и въведи валидни грамове!');
+        }
+
+        const name = selectedOption.text;
+        const p100 = parseFloat(selectedOption.getAttribute('data-p'));
+        const c100 = parseFloat(selectedOption.getAttribute('data-c'));
+        const f100 = parseFloat(selectedOption.getAttribute('data-f'));
+        const kcal100 = parseFloat(selectedOption.getAttribute('data-kcal'));
+
+        // Пресмятане спрямо въведеното тегло
+        const item = {
+            name,
+            weight,
+            protein: ((p100 * weight) / 100).toFixed(1),
+            carbs: ((c100 * weight) / 100).toFixed(1),
+            fat: ((f100 * weight) / 100).toFixed(1),
+            calories: Math.round((kcal100 * weight) / 100)
+        };
+
+        currentMix.push(item);
+        weightInput.value = '';
+        updateMixTable();
+    }
+
+    // Обновяване на таблицата и общите суми
+    function updateMixTable() {
+        const tbody = document.getElementById('mixTableBody');
+        tbody.innerHTML = '';
+
+        let tP = 0, tC = 0, tF = 0, tKcal = 0;
+
+        currentMix.forEach(item => {
+            tP += parseFloat(item.protein);
+            tC += parseFloat(item.carbs);
+            tF += parseFloat(item.fat);
+            tKcal += item.calories;
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${item.name}</td>
+                    <td>${item.weight}г</td>
+                    <td>${item.protein}г</td>
+                    <td>${item.carbs}г</td>
+                    <td>${item.fat}г</td>
+                    <td>${item.calories}</td>
+                </tr>
+            `;
+        });
+
+        document.getElementById('totalProtein').innerText = tP.toFixed(1);
+        document.getElementById('totalCarbs').innerText = tC.toFixed(1);
+        document.getElementById('totalFat').innerText = tF.toFixed(1);
+        document.getElementById('totalCalories').innerText = tKcal;
+    }
+
+    function clearMix() {
+        currentMix = [];
+        updateMixTable();
+    }
+
+    // Стартираме зареждането при отваряне
+    loadIngredients();
+</script>
+
+<%- include('partials/footer') %>
